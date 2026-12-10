@@ -1,5 +1,10 @@
 ### Configurando firewall con nftables
 
+** Estado del laboratorio en desarrollo.**
+> Este documento recoge el proceso de configuración y
+> experimentación de un firewall con nftables sobre Debian GNU/Linux 13.
+> La documentación se irá ampliando conforme avance el laboratorio.
+
 ## Introducción
 Práctica orientada a la creación y configuración de un firewall en Linux utilizando nft, 
 la herramienta de espacio de usuario (userspace) que permite administrar el subsistema 
