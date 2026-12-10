@@ -1,0 +1,32 @@
+# Temporary files
+*.tmp
+*.bak
+*.swp
+*~
+
+# Editor configuration
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Logs
+*.log
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# SSH private keys
+*.pem
+*.key
+id_rsa
+id_ed25519
+
+# System files
+.DS_Store
+Thumbs.db
