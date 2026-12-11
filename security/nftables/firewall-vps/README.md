@@ -1,9 +1,5 @@
 ### Configurando firewall con nftables
-
-** Estado del laboratorio en desarrollo.**
-> Este documento recoge el proceso de configuración y
-> experimentación de un firewall con nftables sobre Debian GNU/Linux 13.
-> La documentación se irá ampliando conforme avance el laboratorio.
+Iñaki Torreiro, Diciembre de 2026.
 
 ## Introducción
 Práctica orientada a la creación y configuración de un firewall en Linux utilizando nft, 
@@ -20,7 +16,7 @@ de filtrado y seguimiento de paquetes del kernel Linux, Netfilter.
 - Debian 13 GNU/Linux
 - VPS 
 
-# Creación de la tabla firewall y la primera regla
+# Primeros pasos, crear tabla firewall, cadena input y reglas
 Primero reviso la configuración existente en la máquina almacenada en
 `/etc/nftables.conf`. El archivo contiene la configuración predeterminada de Debian.
 Por el momento, mantendré esa configuración.
@@ -375,10 +371,287 @@ sudo nft insert rule inet firewall output oifname "lo" counter accept
 ```
 De esta manera, se permite todo el tráfico saliente por la interfaz loopback, tanto IPv4 como IPv6.
 
+# Cambio restrictivo de las políticas
 
+Venimos aplicando políticas `accept` tanto en los paquetes que llegan a la máquina como en los que salen. 
+El objetivo ahora es cambiar a una política restrictiva de tipo `drop`. 
 
+Esto nos permite adoptar una política de filtrado restrictiva, descartando por defecto los paquetes 
+que no coincidan con ninguna regla de aceptación y endurecer la seguridad de la máquina pero debemos de realizar 
+la transición de forma controlada para evitar perder conectividad con la máquina.
 
+Primero, guardamos una copia del ruleset de la tabla firewall actual que tenemos en memoria:
 
+```bash
+sudo nft list table inet firewall >~/nftables-backup-$(date +%F-%H%M%S).nft
+```
 
+Ahora revisamos la configuración persistente que, como vimos, todavía es la predeterminada de Debian.
+`/etc/nftables.conf contiene una configuración con `flush ruleset`y una tabla `inet` llamada filter.
+
+La idea es trasladar el ruleset que venimos configurando y que se encuentra de manera temporal a `/etc/nftables.conf' 
+para tener una configuración persistente en el sistema.
+
+Hay una cuestión que debemos resolver primero y es que, como hemos visto al visualizar el ruleset, este contiene
+los valores de packets y bytes contabilizados. Tenemos que eliminar estos valores junto con las palabras packets y bytes 
+para poder crear un archivo `nftables.conf` correcto.
+
+Para ello, vamos a usar la herramienta de edición de flujo de texto `sed` y una REGEX para sustituir packets XXXXX bytes XXXXX
+por la palabra counter en el archivo donde acabamos de volcar el ruleset.
+
+```bash
+sudo sed -i -E 's/counter packets [0-9]+ bytes [0-9]+/counter/g' ~/nftables-backup-2026-12-08.nft
+```
+Comprobamos que la sustitución es aplicada correctamente:
+
+```bash
+cat ~/nftables-backup-2026-12-08.nft
+```
+
+Generamos un archivo candidato `/tmp/nftables.conf.cand` a partir de la copia que acabamos de tratar:
+
+```bash
+sudo tee /tmp/nftables.conf.cand >/dev/null <~/nftables-backup-2026-12-08.nft
+```
+
+Seguidamente, validamos la sintaxis del archivo con el comando:
+
+```bash
+nft -c -f /tmp/nftables.conf.cand
+```
+
+Si el comando finaliza con código de salida 0, la validación se ha completado sin errores.
+
+Nos encontramos ahora con un paso crítico, tenemos que insertar dos instrucciones en la cabecera del archivo candidato:
+- **Shebang `#!/usr/sbin/nft -f`**: Identifica el intérprete de configuración con el parámetro -f 
+- **`destroy table inet firewall`**: Elimina únicamente nuestra tabla anterior 
+
+Conviene entender la finalidad de la instrucción `destroy`. 
+
+Nftables mantiene un conjunto de objetos que forman el ruleset:
+- **Familias (families)**: ip, ip6, inet, arp, bridge y netdev.
+- **Tablas (tables)**: agrupaciones de cadenas y otros objetos dentro de una familia.
+- **Cadenas (chains)**: contienen las reglas y, en el caso de las cadenas base, se asocian a hooks del procesamiento de red.
+- **Reglas (rules)**: determinan qué hacer con los paquetes que cumplen determinadas condiciones.
+
+Si ejecutamos un fichero que intenta crear una tabla que ya existe, podemos obtener un error de duplicidad. 
+Por eso, antes de reconstruir nuestra tabla, eliminamos la versión anterior. La instrucción `destroy table` 
+elimina la tabla indicada y sus elementos asociados, como cadenas y reglas. 
+No elimina el resto del ruleset: las tablas de otros componentes pueden permanecer intactas, 
+como las tablas que gestionan Docker o LXC.
+
+La instrucción `destroy table` resulta útil cuando gestionamos una tabla de nftables mediante un fichero de configuración 
+declarativo y reproducible. En este laboratorio la utilizamos para sustituir exclusivamente la tabla `inet firewall`, 
+sin recurrir a `flush ruleset`. Así evitamos eliminar deliberadamente las tablas que puedan gestionar otros componentes 
+del sistema.
+
+Una vez entendido esto, ejecutamos el siguiente comando:
+```bash
+sudo bash -c 'echo -e "#!/usr/sbin/nft -f\ndestroy table inet firewall\n"; cat /tmp/nftables.conf.cand' /
+>/tmp/nftables.conf.final
+```
+
+Este comando utiliza `sudo` para iniciar una instancia de Bash con privilegios de root. 
+La opción `-c` permite ejecutar una cadena de comandos.
+
+Dentro de esa instancia se ejecutan secuencialmente:
+- **echo -e**: genera la cabecera del fichero y la instrucción `destroy table inet firewall`.
+- **cat**: incorpora el contenido del fichero candidato `/tmp/nftables.conf.cand`.
+
+La salida estándar (stdout) de la instancia de Bash se redirige mediante `>` al fichero `/tmp/nftables.conf.final`, 
+que se crea o sobrescribe si ya existe.
+
+Importante señalar que, la redirección `>` la realiza la shell que ejecuta el comando, antes de iniciar `sudo`. 
+Por tanto, es esa shell y no el proceso elevado, la que abre el fichero de destino. 
+En este caso funciona porque el destino está en `/tmp` y el usuario tiene permisos para escribir allí.
+
+Verificamos el archivo final:
+```bash
+sudo nft -c -f /tmp/nftables.conf.final
+```
+
+# Aplicar la configuración definitiva
+Mantenemos abierta la sesión SSH actual y, preferiblemente, abrimos otra sesión independiente antes de modificar el firewall.
+
+Ejecutamos:
+```bash
+sudo nft -f /tmp/nftables.conf.final
+```
+
+Este comando sí modifica el ruleset activo, destruye nuestra tabla `inet firewall` y la reconstruye con las reglas 
+del fichero indicado.
+
+Si consultamos las reglas cargadas en memoria:
+```bash
+sudo nft list table inet firewall
+``` 
+Veremos la tabla activa, sus cadenas, sus políticas, sus reglas y sus contadores.
+
+Hemos pasado de una configuración manipulada directamente en memoria mediante comandos `nft` a disponer 
+de una configuración declarativa en un fichero que podemos volver a aplicar.
+
+Esto nos proporciona:
+- Reproducibilidad.
+- Posibilidad de persistencia tras reinicios.
+- Facilidad de mantenimiento.
+- Posibilidad de versionar y documentar los cambios.
+- Sustitución selectiva de nuestra tabla sin ejecutar flush ruleset.
+
+Pero cuidado, todavía no hemos configurado la persistencia real si reiniciamos el sistema. El fichero definitivo está en
+`/tmp` y `/etc/nftables.con` sigue pendiente de acuatilizar.
+
+Vamos a comprobar que el servicio nftables de `systemd` está habilitado, activado  y que carga la configuración 
+desde `/etc/nftables.conf`.
+
+```bash
+sudo systemctl is-active nftables
+sudo systemctl is-enabled nftables
+```
+
+Ahora debemos sustituir el contenido de `/etc/nftables.conf` por el fichero definitivo que hemos preparado.
+
+Antes de hacerlo, vamos a conservar una copia de seguridad del fichero actual, usamos la opción `-a` para conservar 
+los atributos del archivo:
+```bash
+sudo cp -a /etc/nftables.conf /etc/nftables.conf.bak
+```
+
+Procedemos a copiar `/tmp/nftables.conf` a `/etc/nftables.conf`. Para ello usaremos `install` en lugar de `cp`
+porque permite establecer explícitamente el propietario, el grupo y los permisos del fichero destino.
+```bash
+sudo install -o root -g root -m 0644 /tmp/nftables.conf.final /etc/nftables.conf
+```
+
+Seguidamente, recargaremos el servicio systemd:
+```bash
+sudo systemctl reload nftables
+```
+Y comprobamos que la tabla `inet firewall` se ha cargado correctamente en memoria:
+```bash
+sudo nft list table inet firewall
+```
+
+Los contadores se inicializan a cero y comienzan a contabilizar el tráfico que coincide con las reglas.
+
+# Tráfico Forward
+La configuración de nftables ya está guardada en `/etc/nftables.conf`, el servicio está habilitado mediante `systemd` 
+y hemos comprobado que las reglas se recuperan después de reiniciar la máquina.
+
+A continuación, abordaremos el tráfico Forward y el encaminamiento de paquetes.
+
+Hasta ahora hemos trabajado con dos hooks:
+- Input: tráfico destinado a la propio sistema.
+- Output: tráfico generado por el propio sistema y que sale hacia otro destino.
+
+Nos queda Forward, que cumple una función diferente y se encarga del tráfico que atraviesa la máquina y se reenvía 
+entre interfaces. 
+Se trata de paquetes que atraviesan el servidor y son encaminados hacia otra interfaz.
+No están destinados a los procesos locales ni han sido generados por ellos. 
+
+Un ejemplo práctico será un contenedor LXC que quiera acceder a Internet a través de la máquina.
+
+# Comprobar si el kernel permite el reenvío de paquetes
+Antes de crear la cadena o modificar las reglas, consultamos los parámetros del kernel mediante sysctl:
+
+```bash
+sudo sysctl net.ipv4.ip_forward net.ipv6.conf.all.forwarding
+```
+Si los parámetros correspondientes están establecidos a 1, el kernel permite el reenvío de paquetes de esa familia IP. 
+Si están a 0, tendremos que habilitarlo antes de poder encaminar tráfico entre interfaces.
+
+# Crear la cadena forward
+Una cadena base asociada al hook forward permite a nftables inspeccionar los paquetes que el kernel encamina entre interfaces.
+Inicialmente la crearemos con policy accept, de momento no queremos bloquear tráfico mientras construimos 
+y comprobamos las reglas.
+
+```bash
+sudo nft add chain inet firewall forward '{ type filter hook forward priority filter; policy accept; }'
+``` 
+
+# Descartar paquetes clasificados como `invalid`
+Creamos una regla para descartar los paquetes que `conntrack` clasifique como `inavlid` junto con un contador:
+
+```bash
+sudo nft add rule inet firewall forward ct state invalid counter drop
+```
+
+# Permitir conexiones establecidas y relacionadas
+Permitimos paquetes reconocidos como `established` y `related` por `conntrack` junto con el contador correspondiente:
+
+```bash
+sudo nft add rule inet firewall forward ct state established,related counter accept
+```
+
+# Permitir conexiones nuevas desde los bridges de LXC y Docker hacia la interfaz pública
+Tenemos que permitir las conexiones nuevas iniciadas desde las interfaces lxcbr0 y docker0 hacia eth0 
+que son las interfaces de nuestra máquina y que podemos verificar con:
+```bash
+ip link show
+```
+Creamos las reglas:
+
+```bash
+sudo nft add rule inet firewall forward iifname "lxcbr0" oifname "eth0" ct state new counter accept
+sudo nft add rule inet firewall forward iifname "docker0" oifname "eth0" ct state new counter accept
+```
+En el momento de realizar esta práctica, tanto docker0 como lxcbr0 están en estado down. 
+Mientras permanezcan así, estas reglas no recibirán tráfico procedente de esos bridges.
+
+Con ambas reglas autorizamos en nuestra cadena forward los paquetes que inician conexiones desde los bridges 
+de LXC y Docker hacia la interfaz pública. Para disponer de conectividad efectiva a Internet también deberán 
+estar correctamente configurados el encaminamiento y, cuando corresponda, la traducción de direcciones mediante NAT.
+
+Los paquetes de respuesta quedarán cubiertos por la regla `established,related`.
+
+Comprobamos la nueva cadena y trasladamos su configuración a /etc/nftables.conf mediante un editor de texto, como vim o nano.
+
+Como en los pasos anteriores, validamos la sintaxis con: 
+```bash
+sudo nft -c -f /etc/nftables.conf 
+```
+y recargamos el servicio mediante 
+```bash
+sudo systemctl reload nftables.service
+```
+
+Todavía no hemos establecido una política restrictiva para el tráfico reenviado, la política de la cadena sigue siendo 
+`accept`.
+No cambiaremos la política a `drop` hasta definir las reglas necesarias y valorar cómo interactúan con las cadenas 
+que gestionan Docker y LXC.
+
+En una fase posterior estudiaremos cómo integrar el filtrado del tráfico de los contenedores con las cadenas 
+que gestionan ambos sistemas.
+
+# Cambiar la política `drop`
+Vamos a cambiar únicamente `policy accept` por `policy drop` en `/etc/nftables.conf`, concretamente en las cadenas
+`input` y `forward`.
+
+Este cambio tiene las siguientes implicaciones:
+
+- Se descartan los paquetes que llegan al final de la cadena forward sin haber coincidido con una regla que los acepte.
+- Se permiten los paquetes de conexiones `established`, `related`.
+- Se permiten conexiones nuevas desde `lxcbr0` hacia `eth0`.
+- Se permiten conexiones nuevas desde `docker0` hacia `eth0`.
+- El tráfico reenviado en cualquier otra dirección queda bloqueado, salvo que coincida con alguna regla explícita 
+de aceptación.
+
+Aplicamos el cambio recargando el servicio nftables de `systemd`.
+
+También aplicaremos `policy drop` a la cadena `input`, una vez comprobadas las reglas necesarias 
+para administrar el propio servidor y mantener acceso SSH.
+
+En cuanto a la política de `output`, en un servidor como este, restringir las conexiones salientes puede complicar 
+las actualizaciones, la resolución DNS, la sincronización horaria y otros servicios. Por ahora mantenemos `policy accept`; 
+podremos endurecerla más adelante si existe un requisito concreto.
+
+El ruleset final de nuestra tabla firewall queda de la siguiente manera. Constituye una configuración básica de filtrado, que podremos ampliar según las necesidades del servidor
+
+Aqui tenemos una captura de como ha quedado el ruleset final:
+![Captura de ruleset definitivo](images/ruleset.png)
+
+Nota sobre Docker y LXC: En el hook `forward` pueden coexistir varias cadenas base gestionadas por distintos componentes. 
+Un veredicto `accept` en nuestra cadena no impide que otra cadena base asociada al mismo hook descarte 
+posteriormente el paquete. En cambio, un veredicto `drop` descarta el paquete inmediatamente. 
+Por este motivo, las reglas de nuestra tabla deben evaluarse conjuntamente con las cadenas y reglas que gestionan Docker y LXC. 
 
 
