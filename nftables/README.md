@@ -16,7 +16,10 @@ de filtrado y seguimiento de paquetes del kernel Linux, Netfilter.
 - Debian 13 GNU/Linux
 - VPS 
 
-### Primeros pasos, crear tabla firewall, cadena input y reglas
+
+## Primeros pasos
+
+### Crear tabla firewall, cadena input y reglas
 Primero, revisamos la configuración existente en la máquina almacenada en `/etc/nftables.conf`. 
 El archivo contiene la configuración predeterminada de Debian, por el momento, mantendré esa configuración.
 
@@ -341,7 +344,7 @@ sudo nft add rule inet firewall output tcp dport { 80, 443 } counter accept
 
 Como podemos ver, pordemos agrupar en la misma regla ambos puertos de destino.
 
-# Permitir ICMPv4 e ICMPv6
+### Permitir ICMPv4 e ICMPv6
 Estas reglas permiten todos los tipos de ICMPv4 e ICMPv6 salientes, incluidos `Echo Request`, `Destination Unreachable`, 
 `Time Exceeded`, los mensajes de `Neighbor Discovery` y los necesarios para `Path MTU Discovery`.
 
