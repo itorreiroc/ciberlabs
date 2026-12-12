@@ -251,7 +251,7 @@ sudo nft insert rule inet firewall input meta l4proto ipv6-icmp ip6 hoplimit 255
 ```
 Usando la expresión `ip6 hoplimit 255` exigimos un `Hop Limit` igual a 255.
 
-# Bloquear ICMPv4 e ICMPv6 Echo Request
+### Bloquear ICMPv4 e ICMPv6 Echo Request
 Queremos descartar exclusivamente las peticiones `Echo request`, sin interferir con los mensajes ICMP de control que hemos permitido.
 
 Empezamos por ICMPv4:
