@@ -1,37 +1,33 @@
-# Ciberlabs
+# :computer: Cyberlabs :wrench:
 
 Linux system administration, networking and cybersecurity labs.
 
-## About
+### :penguin: GNU/Linux System Administration | :globe_with_meridians: Networking | :closed_lock_with_key: | Cybersecurity
 
-Personal technical laboratory focused on GNU/Linux administration,
-networking, system security and cybersecurity.
+<p align="center">
+  <img src="https://img.shields.io/badge/Linux-System%20Administration-2ea44f?logo=linux&logoColor=white" />
+  <img src="https://img.shields.io/badge/Networking-TCP%2FIP-blue" />
+  <img src="https://img.shields.io/badge/Security-Blue%20Team-0078D4" />
+</p>
 
-This repository documents practical experiments, technical notes,
-configurations and scripts developed in controlled environments.
+Personal technical laboratory for experimenting, learning and documenting
+GNU/Linux administration, networking and cybersecurity.
 
-## Topics
+## Technologies & Tools
 
-- Linux system administration
-- Networking
-- Netfilter and nftables
-- Conntrack
-- Linux namespaces
-- System hardening
-- Bash scripting
+- GNU/Linux <img src="https://img.shields.io/badge/GNU%2FLinux-SysAdmin-green?style=flat&logo=Linux" />
+
+- Wireshark
+- Netfilter 
 
 ## Environment
 
 - Arch Linux
 - Debian GNU/Linux 13
-- KVM
-- LXC
-- Docker
 
 ## Repository structure
 
 Documentation and practical exercises are organized by technical area.
 
----
 
-**Author:** Iñaki Torreiro
+
