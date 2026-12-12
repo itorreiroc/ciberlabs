@@ -1,29 +1,22 @@
-# :computer: Cyberlabs :wrench:
+# :computer: Cyberlabs 
 
 Linux system administration, networking and cybersecurity labs.
 
 ### :penguin: GNU/Linux System Administration | :globe_with_meridians: Networking | :closed_lock_with_key: | Cybersecurity
-
-<p align="center">
-  <img src="https://img.shields.io/badge/Linux-System%20Administration-2ea44f?logo=linux&logoColor=white" />
-  <img src="https://img.shields.io/badge/Networking-TCP%2FIP-blue" />
-  <img src="https://img.shields.io/badge/Security-Blue%20Team-0078D4" />
-</p>
 
 Personal technical laboratory for experimenting, learning and documenting
 GNU/Linux administration, networking and cybersecurity.
 
 ## Technologies & Tools
 
-- GNU/Linux <img src="https://img.shields.io/badge/GNU%2FLinux-SysAdmin-green?style=flat&logo=Linux" />
-
-- Wireshark
-- Netfilter 
+- GNU/Linux ![GNU/Linux](https://img.shields.io/badge/GNU%2FLinux-System_Administration-FCC624?logo=linux&logoColor=black)
+- Wireshark ![Wireshark](https://img.shields.io/badge/Wireshark-Packet_Analysis-1679A7?logo=wireshark&logoColor=white)
+- Netfilter ![Netfilter](https://img.shields.io/badge/Netfilter-gray)
 
 ## Environment
 
-- Arch Linux
-- Debian GNU/Linux 13
+- Arch Linux ![Arch Linux](https://img.shields.io/badge/Arch_Linux-1793D1?logo=archlinux&logoColor=white) 
+- Debian GNU/Linux 13 ![Debian](https://img.shields.io/badge/Debian-A81D33?logo=debian&logoColor=white)
 
 ## Repository structure
 
